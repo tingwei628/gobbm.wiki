@@ -15,3 +15,5 @@
 ## References
 - [snake_p2p @kuredoro](https://github.com/kuredoro/snake_p2p)
 - [Snake-P2P @dhairya0904](https://github.com/dhairya0904/Snake-P2P)
+- [Getting started with libp2p in Go](https://dev.to/feliperosa/getting-started-with-libp2p-in-go-4hoa)
+
