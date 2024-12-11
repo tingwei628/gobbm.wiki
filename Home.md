@@ -12,6 +12,9 @@
 - ebitengine
 - go-libp2p
 
+## DSA
+- [How to build an AI Bomberman bot: introduction to A* pathfinding (Part 3/3)](https://www.gocoder.one/blog/introduction-to-a-star-pathfinding/)
+
 ## References
 - [snake_p2p @kuredoro](https://github.com/kuredoro/snake_p2p)
 - [Snake-P2P @dhairya0904](https://github.com/dhairya0904/Snake-P2P)
