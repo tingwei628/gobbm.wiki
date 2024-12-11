@@ -1,9 +1,14 @@
 ## Feature
 
 
-## Itch.io
-- 1p 
-- 2p
+## Release
+ - [goreleaser](https://github.com/goreleaser/goreleaser)
+ - Itch.io
+   - 1p 
+   - 2p
+
+
+
 
 ## todo
 - multiplayer matcher via libp2p
