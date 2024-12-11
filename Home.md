@@ -13,4 +13,5 @@
 - go-libp2p
 
 ## References
-- [Snake-P2P](https://github.com/dhairya0904/Snake-P2P)
+- [snake_p2p @kuredoro](https://github.com/kuredoro/snake_p2p)
+- [Snake-P2P @dhairya0904](https://github.com/dhairya0904/Snake-P2P)
