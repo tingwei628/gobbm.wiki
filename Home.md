@@ -6,6 +6,9 @@
  - Itch.io
    - 1p 
    - 2p
+ - release to itch.io
+   - [Continuous Deployment to itch.io with GitHub Actions](https://medium.com/nerd-for-tech/sweet-sweet-release-d7be317abaa6)
+   - [How to publish your Godot Game to itch.io via Github actions](https://bitbra.in/2020/08/01/publish-godot-game-to-itchio.html)
 
 
 
