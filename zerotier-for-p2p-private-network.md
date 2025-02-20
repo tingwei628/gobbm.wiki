@@ -1,221 +1,251 @@
 (by chatgpt)
-## **如何在 Go 中使用 libp2p 與 ZeroTier 建立 P2P 網路**
-
-### **概述**
-本教程將指導你如何在 **ZeroTier 虛擬網路** 上運行 **libp2p** 節點，使其能夠在 ZeroTier 提供的 **私有 IP 網路** 中進行 P2P 通訊。這樣，你可以實現一個**不依賴公網**的**點對點網路**，適合用於私有內網中的 P2P 應用。
-
----
-
-## **1. 安裝與設定 ZeroTier**
-ZeroTier 是一種 **虛擬網路技術**，可讓分散式設備透過**內網 IP** 進行通訊。你需要在所有想要加入 P2P 網路的機器上安裝並配置 ZeroTier。
-
-### **步驟 1：安裝 ZeroTier**
-根據你的作業系統，執行以下指令：
-
-#### **Linux**
-```sh
-curl -s https://install.zerotier.com | sudo bash
-```
-然後啟動 ZeroTier：
-```sh
-sudo systemctl start zerotier-one
-```
-
-#### **Mac**
-```sh
-brew install zerotier-one
-```
-啟動 ZeroTier：
-```sh
-zerotier-one
-```
-
-#### **Windows**
-從 [[ZeroTier 官方下載頁面](https://www.zerotier.com/download/)](https://www.zerotier.com/download/) 下載並安裝，然後從 **ZeroTier 控制台** 啟動。
+## **🚀 使用 Go、libp2p 和 Zerotier 架設分散式 P2P 遊戲**
+本指南將介紹如何使用 **libp2p、Zerotier 和 Ebitengine** 來開發一款 **完全分散式的多人 P2P 遊戲**，包括：
+1. **如何選舉 Leader（Bully Algorithm）**
+2. **Leader 如何同步遊戲狀態**
+3. **Client 如何訂閱狀態更新**
+4. **如何在 Ebitengine 內更新畫面**
 
 ---
 
-### **步驟 2：加入 ZeroTier 網路**
-1. **註冊 ZeroTier 帳號**：
-   - 前往 [[ZeroTier Central](https://my.zerotier.com/)](https://my.zerotier.com/) 並登錄。
-   - 創建一個新的網路（Network），會獲得一個 **Network ID**（類似 `8056c2e21c000001`）。
+## **📌 1️⃣ 建立 Zerotier 網路**
+Zerotier 提供虛擬的局域網（LAN），讓所有 Client 之間能夠彼此通訊。
 
-2. **在你的設備上加入該網路**：
-   ```sh
-   sudo zerotier-cli join <你的 Network ID>
-   ```
-   例如：
-   ```sh
-   sudo zerotier-cli join 8056c2e21c000001
-   ```
+### **🔧 設定 Zerotier**
+1. **安裝 Zerotier**  
+   - [[下載 Zerotier](https://www.zerotier.com/download/)](https://www.zerotier.com/download/) 並安裝。
+   - 使用 `zerotier-cli` 加入虛擬網路：
+     ```sh
+     sudo zerotier-cli join <network_id>
+     ```
 
-3. **確認是否成功連線**
-   檢查 **ZeroTier 分配的 IP 地址**：
-   ```sh
-   ip a | grep zt
-   ```
-   你應該能看到類似 `192.168.195.100` 這樣的 IP 地址，這就是你的 **ZeroTier 內網 IP**。
+2. **取得 Zerotier IP**  
+   - 進入 [[Zerotier 控制台](https://my.zerotier.com/)](https://my.zerotier.com) 查看你的 **內網 IP**。
+
+3. **使用 Zerotier IP 連線**
+   - 這些 **內網 IP** 會在 libp2p 內用來建立 P2P 連線。
 
 ---
 
-## **2. 安裝 libp2p**
-**libp2p** 是一個模組化的 P2P 網路庫，我們將使用它來建立 **基於 ZeroTier 的 P2P 通訊**。
+## **📌 2️⃣ 使用 Bully Algorithm 選舉 Leader**
+在全 P2P 架構下，沒有 Server，所以我們需要一個 **Leader** 來負責遊戲狀態的管理。
 
-### **步驟 1：安裝 Go libp2p**
-確保你的系統已安裝 **Go（建議 1.18+）**，然後安裝 **libp2p** 所需的套件：
-```sh
-go get github.com/libp2p/go-libp2p
-go get github.com/libp2p/go-tcp-transport
-go get github.com/multiformats/go-multiaddr
-```
+### **🎲 Bully Algorithm 機制**
+- **節點 ID 最大者當選 Leader**（ID 可用 `libp2p.PeerID`）
+- **所有 Client 互相競選**，若發現 ID 較大的節點，則讓對方當選 Leader
+- **Leader 崩潰後，重新競選**
 
 ---
 
-## **3. 編寫 libp2p 節點程式**
-我們將寫一個 **P2P 節點**，讓它**監聽 ZeroTier IP**，並可以讓其他節點透過 **ZeroTier** 進行點對點通訊。
-
-### **程式碼**
+### **📜 Go 實作 Bully Algorithm**
+#### **(1) 初始化 P2P 節點**
 ```go
-package main
-
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"log"
-	"net"
-	"os"
+	"time"
 
-	"github.com/libp2p/go-libp2p"
-	"github.com/libp2p/go-libp2p/core/host"
-	"github.com/libp2p/go-libp2p/core/network"
-	"github.com/libp2p/go-tcp-transport"
-	"github.com/multiformats/go-multiaddr"
+	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/peer"
 )
 
-func main() {
-	ctx := context.Background()
+var (
+	host    libp2p.Host
+	isLeader bool
+)
 
-	// **取得 ZeroTier 指定的 IP**
-	zeroTierIP := getZeroTierIP()
-	if zeroTierIP == "" {
-		log.Fatal("沒有找到 ZeroTier IP，請確認是否成功連接 ZeroTier 網路。")
-	}
-
-	// **創建 libp2p 監聽地址**
-	addrStr := fmt.Sprintf("/ip4/%s/tcp/4001", zeroTierIP)
-	listenAddr, err := multiaddr.NewMultiaddr(addrStr)
+// 建立 P2P 節點
+func createHost(ctx context.Context) {
+	var err error
+	host, err = libp2p.New()
 	if err != nil {
-		log.Fatalf("無法創建 multiaddr: %v", err)
+		log.Fatal(err)
 	}
-
-	// **建立 libp2p Host**
-	h, err := libp2p.New(
-		libp2p.ListenAddrs(listenAddr),
-		libp2p.Transport(tcp.NewTCPTransport),
-	)
-	if err != nil {
-		log.Fatalf("創建 libp2p 節點失敗: %v", err)
-	}
-
-	log.Printf("節點啟動成功! 監聽地址: %s", addrStr)
-	log.Printf("Peer ID: %s", h.ID())
-
-	// **監聽並接收 P2P 訊息**
-	h.SetStreamHandler("/chat/1.0.0", func(s network.Stream) {
-		log.Println("收到新的 P2P 連線，等待訊息...")
-		reader := bufio.NewReader(s)
-		for {
-			msg, err := reader.ReadString('\n')
-			if err != nil {
-				log.Println("連線關閉:", err)
-				return
-			}
-			fmt.Println("收到訊息:", msg)
-		}
-	})
-
-	// **手動輸入目標 Peer 地址**
-	fmt.Print("輸入目標 Peer 地址 (例如 /ip4/192.168.195.101/tcp/4001/p2p/Qm...): ")
-	scanner := bufio.NewScanner(os.Stdin)
-	if scanner.Scan() {
-		peerAddr, err := multiaddr.NewMultiaddr(scanner.Text())
-		if err != nil {
-			log.Fatalf("地址格式錯誤: %v", err)
-		}
-
-		peerInfo, _ := h.Peerstore().PeerInfo(peerAddr)
-		if err := h.Connect(ctx, peerInfo); err != nil {
-			log.Fatalf("連線失敗: %v", err)
-		}
-
-		// **開啟流並傳送訊息**
-		stream, err := h.NewStream(ctx, peerInfo.ID, "/chat/1.0.0")
-		if err != nil {
-			log.Fatalf("無法創建流: %v", err)
-		}
-
-		writer := bufio.NewWriter(stream)
-		for {
-			fmt.Print("輸入訊息: ")
-			if scanner.Scan() {
-				msg := scanner.Text() + "\n"
-				writer.WriteString(msg)
-				writer.Flush()
-			}
-		}
-	}
-
-	select {} // 保持運行
+	fmt.Println("🛜 本機節點 ID:", host.ID())
 }
+```
 
-// **取得 ZeroTier IP**
-func getZeroTierIP() string {
-	ifaces, err := net.Interfaces()
+#### **(2) 發起 Leader 選舉**
+```go
+func startElection() {
+	fmt.Println("🔍 發起 Leader 選舉")
+
+	// 尋找 Peer ID 最大的節點
+	bestCandidate := host.ID()
+	for _, peerID := range host.Peerstore().Peers() {
+		if peerID > bestCandidate {
+			bestCandidate = peerID
+		}
+	}
+
+	if bestCandidate == host.ID() {
+		fmt.Println("🏆 我當選 Leader")
+		isLeader = true
+	} else {
+		fmt.Println("😔 我不是 Leader，Leader 是:", bestCandidate)
+		isLeader = false
+	}
+}
+```
+
+---
+
+## **📌 3️⃣ Leader 廣播遊戲狀態**
+當 Leader 被選出後，它需要負責計算並定期同步遊戲狀態。
+
+### **🔧 建立 Pub/Sub**
+```go
+import (
+	pubsub "github.com/libp2p/go-libp2p-pubsub"
+)
+
+var (
+	topic       *pubsub.Topic
+	subscription *pubsub.Subscription
+)
+
+// 初始化 Pub/Sub
+func setupPubSub(ctx context.Context, host libp2p.Host) {
+	ps, err := pubsub.NewGossipSub(ctx, host)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	for _, iface := range ifaces {
-		if iface.Name == "zt0" { // ZeroTier 網路接口名稱
-			addrs, _ := iface.Addrs()
-			for _, addr := range addrs {
-				if ip, _, err := net.ParseCIDR(addr.String()); err == nil {
-					return ip.String()
-				}
-			}
-		}
+	topic, err = ps.Join("game-state")
+	if err != nil {
+		log.Fatal(err)
 	}
-	return ""
+
+	subscription, err = topic.Subscribe()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Println("✅ 加入 Pub/Sub 頻道：game-state")
 }
 ```
 
 ---
 
-## **4. 運行與測試**
-### **步驟 1：啟動第一個節點**
-在 **第一台機器** 上執行：
-```sh
-go run main.go
+### **📜 Leader 廣播遊戲狀態**
+Leader 會每 **100ms** 廣播一次遊戲狀態：
+```go
+func broadcastGameState() {
+	for {
+		if isLeader {
+			state := `{"player1":{"x":100,"y":200},"player2":{"x":300,"y":400}}`
+			err := topic.Publish(context.Background(), []byte(state))
+			if err != nil {
+				fmt.Println("❌ 廣播失敗:", err)
+			} else {
+				fmt.Println("📢 廣播遊戲狀態:", state)
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
 ```
-**記下顯示的 Peer ID 和 ZeroTier IP**。
-
-### **步驟 2：在第二台機器上連接**
-在 **第二台機器** 上運行：
-```sh
-go run main.go
-```
-然後輸入：
-```
-/ip4/192.168.195.101/tcp/4001/p2p/Qm...
-```
-這樣兩個節點就可以透過 ZeroTier 進行 **P2P 通訊** 了！
 
 ---
 
-## **總結**
-1. **使用 ZeroTier 建立內網 P2P 網路**
-2. **libp2p 監聽 ZeroTier IP**
-3. **手動連接 Peer 並發送訊息**
+## **📌 4️⃣ Client 訂閱遊戲狀態**
+當 Client **訂閱了 `game-state` 頻道**，它會自動收到 Leader 傳來的狀態更新。
 
-這樣，你就可以在 **防火牆後面** 透過 **ZeroTier** 讓 **libp2p** 無障礙通訊了 🚀
+```go
+func listenForGameState() {
+	for {
+		msg, err := subscription.Next(context.Background())
+		if err != nil {
+			fmt.Println("❌ 接收遊戲狀態失敗:", err)
+			continue
+		}
+
+		gameState := string(msg.Data)
+		fmt.Println("🔹 收到遊戲狀態更新:", gameState)
+
+		// 更新遊戲畫面
+		updateGame(gameState)
+	}
+}
+```
+
+---
+
+## **📌 5️⃣ 使用 Ebitengine 更新畫面**
+收到遊戲狀態後，我們需要解析 JSON 並更新遊戲畫面。
+
+```go
+import (
+	"encoding/json"
+
+	"github.com/hajimehoshi/ebiten/v2"
+)
+
+type Player struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+type GameState struct {
+	Player1 Player `json:"player1"`
+	Player2 Player `json:"player2"`
+}
+
+var player1, player2 Player
+
+func updateGame(jsonData string) {
+	var state GameState
+	err := json.Unmarshal([]byte(jsonData), &state)
+	if err != nil {
+		fmt.Println("❌ 解析 JSON 失敗:", err)
+		return
+	}
+
+	player1 = state.Player1
+	player2 = state.Player2
+}
+```
+
+---
+
+## **📌 6️⃣ Ebitengine 繪製遊戲畫面**
+```go
+type Game struct{}
+
+func (g *Game) Update() error {
+	return nil
+}
+
+func (g *Game) Draw(screen *ebiten.Image) {
+	// 繪製玩家 1
+	ebitenutil.DrawRect(screen, float64(player1.X), float64(player1.Y), 10, 10, color.White)
+	// 繪製玩家 2
+	ebitenutil.DrawRect(screen, float64(player2.X), float64(player2.Y), 10, 10, color.Red)
+}
+
+func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
+	return 640, 480
+}
+
+func main() {
+	ebiten.SetWindowSize(640, 480)
+	ebiten.SetWindowTitle("P2P Game")
+
+	game := &Game{}
+	if err := ebiten.RunGame(game); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+---
+
+## **🚀 總結**
+✅ **建立 Zerotier 網路**  
+✅ **使用 Bully Algorithm 選舉 Leader**  
+✅ **Leader 廣播遊戲狀態（libp2p-pubsub）**  
+✅ **Client 訂閱狀態並更新畫面**  
+✅ **Ebitengine 繪製遊戲角色**
+
+這樣我們就完成了一個完整的 **P2P 遊戲同步機制**！ 🎮🔥
