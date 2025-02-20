@@ -26,6 +26,7 @@
 
 ## References
 - *[Bomberman @Forestf90](https://github.com/Forestf90/Bomberman)
+- [go-ebiten-multiplayer](https://github.com/plyr4/go-ebiten-multiplayer)
 - [go-libp2p examples](https://github.com/libp2p/go-libp2p/tree/master/examples)
 - [snake_p2p @kuredoro](https://github.com/kuredoro/snake_p2p)
 - [Snake-P2P @dhairya0904](https://github.com/dhairya0904/Snake-P2P)
