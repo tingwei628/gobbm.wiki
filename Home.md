@@ -28,6 +28,7 @@
 
 ## DSA
 - [How to build an AI Bomberman bot: introduction to A* pathfinding (Part 3/3)](https://www.gocoder.one/blog/introduction-to-a-star-pathfinding/)
+- [inventwithpython recursion](https://inventwithpython.com/recursion)
 
 ## References
 - *[Bomberman @Forestf90](https://github.com/Forestf90/Bomberman)
@@ -39,4 +40,3 @@
 - [Terminal-Bomberman](https://github.com/Scarlehh/Terminal-Bomberman/tree/master)
 - [bomberman-terminal](https://github.com/sounak98/bomberman-terminal/tree/master)
 - [wordle](https://github.com/p2p-games/wordle)
-- [inventwithpython recursion](https://inventwithpython.com/recursion)
